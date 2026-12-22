@@ -1,0 +1,30 @@
+export async function postDatasetFile(path, file, { failure_message = 'The request failed. Try again.' } = {}) {
+  const upload = new FormData();
+  upload.append('file', file);
+
+  let response;
+  try {
+    response = await fetch(path, { method: 'POST', body: upload });
+  } catch {
+    throw new Error('The processing service did not respond. Try again.');
+  }
+
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    const server_message = body?.error;
+    throw new Error(typeof server_message === 'string' && server_message.trim()
+      ? server_message
+      : failure_message);
+  }
+  return body;
+}
+
+export async function sendDataset(file) {
+  const body = await postDatasetFile('/api/datasets', file, {
+    failure_message: 'The service could not process this dataset.',
+  });
+  if (typeof body?.filename !== 'string') {
+    throw new Error('The service did not confirm the import. Try importing the file again.');
+  }
+  return body;
+}

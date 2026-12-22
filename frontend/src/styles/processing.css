@@ -1,0 +1,26 @@
+/* Workspace */
+.workspace { width: min(1120px, 92%); margin-inline: auto; }
+main.workspace { padding-bottom: 48px; }
+.masthead { background: var(--white); border-bottom: 1px solid var(--line); }
+.topbar, .brand {
+  display: flex;
+  align-items: center;
+}
+.topbar { min-height: 72px; }
+.brand { gap: 9px; font-size: 1.45rem; font-weight: 760; letter-spacing: -.055em; }
+.brand svg { width: 32px; height: 32px; }
+.workspace-heading { margin: 32px 0 22px; }
+.workspace-heading h1 {
+  font-size: clamp(1.65rem, 3vw, 2.1rem);
+  line-height: 1.15;
+  font-weight: 710;
+  letter-spacing: -.045em;
+}
+.dataset-name { margin-top: 16px; color: var(--muted); overflow-wrap: anywhere; }
+
+@media (max-width: 740px) {
+  .workspace-heading { margin-block: 22px 17px; }
+  .topbar { min-height: 56px; }
+  .brand { font-size: 1.28rem; }
+  .brand svg { width: 27px; height: 27px; }
+}

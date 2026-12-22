@@ -1,0 +1,9 @@
+order_id,region,units,unit_price,shipped
+1001,North,3,12.5,true
+1002,South,5,8,false
+1003,North,2,9.75,true
+1004,West,,11.5,false
+1005,East,7,,true
+1003,North,2,9.75,true
+1006,East,4,15,true
+1007,West,1,20,false

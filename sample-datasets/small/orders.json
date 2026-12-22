@@ -1,0 +1,10 @@
+[
+  {"order_id":1001,"region":"North","units":3,"unit_price":12.5,"shipped":true},
+  {"order_id":1002,"region":"South","units":5,"unit_price":8,"shipped":false},
+  {"order_id":1003,"region":"North","units":2,"unit_price":9.75,"shipped":true},
+  {"order_id":1004,"region":"West","units":null,"unit_price":11.5,"shipped":false},
+  {"order_id":1005,"region":"East","units":7,"unit_price":null,"shipped":true},
+  {"order_id":1003,"region":"North","units":2,"unit_price":9.75,"shipped":true},
+  {"order_id":1006,"region":"East","units":4,"unit_price":15,"shipped":true},
+  {"order_id":1007,"region":"West","units":1,"unit_price":20,"shipped":false}
+]

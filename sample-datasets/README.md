@@ -1,0 +1,15 @@
+# Sample datasets
+
+Select **Upload dataset** in the app and choose a file from this folder.
+
+| File | Size | Dataset contents |
+| --- | ---: | --- |
+| [small/orders.csv](small/orders.csv) | 212 B | 8 rows, 2 missing values |
+| [small/orders.json](small/orders.json) | 646 B | 8 rows, 2 missing values |
+| [large/orders-300k.csv](large/orders-300k.csv) | 7.46 MB | 300,000 rows, 4,983 missing values |
+| [large/orders-120k.json](large/orders-120k.json) | 9.88 MB | 120,000 rows, 1,993 missing values |
+| [invalid/uneven-columns.csv](invalid/uneven-columns.csv) | 46 B | Each CSV row must have the same number of fields as the header. |
+| [invalid/malformed.json](invalid/malformed.json) | 108 B | Enter valid JSON and try again. |
+
+All valid files use the fields order_id, region, units, unit_price, and shipped.
+The two small files represent the same records. Each contains one duplicate row and two rows with missing values.
