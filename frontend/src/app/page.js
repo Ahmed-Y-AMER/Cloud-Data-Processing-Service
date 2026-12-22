@@ -10,7 +10,7 @@ export default function ProcessingPage() {
 
   function show_imported_dataset(file, profile) {
     set_dataset(previous => {
-      // Each import remounts the preview to reset its worker and pagination.
+      // Each import remounts the preview to reset its worker, pagination, and operation results.
       const dataset_id = (previous?.id ?? 0) + 1;
       return { id: dataset_id, file, filename: file.name, profile };
     });

@@ -13,3 +13,6 @@ Select **Upload dataset** in the app and choose a file from this folder.
 
 All valid files use the fields order_id, region, units, unit_price, and shipped.
 The two small files represent the same records. Each contains one duplicate row and two rows with missing values.
+
+Try **Group and sum** with region as the group and units as the numeric column. The small files give East 11, North 7, South 5, and West 1.
+In **Prepare data**, selecting both cleaning rules leaves five rows.

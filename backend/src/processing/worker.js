@@ -1,9 +1,21 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { UploadError } from '../validation/dataset.js';
+import { sumPartition } from './group-sum.js';
 import { summarize } from './summary.js';
+import { operateOnPartition } from './table-operation.js';
 
 try {
-  parentPort.postMessage({ result: summarize(workerData) });
+  const { operation } = workerData;
+  let result;
+  if (operation == null) {
+    result = summarize(workerData);
+  } else if (operation.kind) {
+    result = operateOnPartition(workerData);
+  } else {
+    result = sumPartition(workerData);
+  }
+
+  parentPort.postMessage({ result });
 } catch (error) {
   if (!(error instanceof UploadError)) {
     throw error;

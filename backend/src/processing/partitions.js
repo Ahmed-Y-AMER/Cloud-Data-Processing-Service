@@ -44,7 +44,7 @@ function run_worker(worker_data) {
   });
 }
 
-export async function runDatasetPartitions(format, value) {
+export async function runDatasetPartitions(format, value, operation) {
   const is_csv = format === 'csv';
   const header = is_csv ? csvHeader(value) : null;
   const record_offsets = is_csv ? Array.from(csvRecords(value, true)) : null;
@@ -62,7 +62,7 @@ export async function runDatasetPartitions(format, value) {
       ? value.slice(record_offsets[first_row + 1], record_offsets[past_last_row + 1])
       : records.slice(first_row, past_last_row);
     workers.push({ id: index + 1, rowCount: past_last_row - first_row });
-    tasks.push(process_partition({ header, rows }));
+    tasks.push(process_partition({ header, rows, operation }));
     first_row = past_last_row;
   }
 

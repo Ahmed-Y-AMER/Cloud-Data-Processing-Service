@@ -1,15 +1,20 @@
-export async function postDatasetFile(path, file, { failure_message = 'The request failed. Try again.' } = {}) {
+export async function postDatasetFile(path, file, { operation, signal, failure_message = 'The request failed. Try again.' } = {}) {
   const upload = new FormData();
   upload.append('file', file);
+  if (operation !== undefined) {
+    upload.append('operation', JSON.stringify(operation));
+  }
 
   let response;
   try {
-    response = await fetch(path, { method: 'POST', body: upload });
+    response = await fetch(path, { method: 'POST', body: upload, signal });
   } catch {
+    signal?.throwIfAborted();
     throw new Error('The processing service did not respond. Try again.');
   }
 
   const body = await response.json().catch(() => null);
+  signal?.throwIfAborted();
   if (!response.ok) {
     const server_message = body?.error;
     throw new Error(typeof server_message === 'string' && server_message.trim()

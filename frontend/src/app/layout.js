@@ -4,7 +4,7 @@ import '../styles/preview.css';
 
 export const metadata = {
   title: 'Parallel Data Processing Service',
-  description: 'Import CSV or JSON datasets and profile them with parallel workers.',
+  description: 'Import, profile, and process CSV or JSON datasets with parallel workers.',
 };
 
 export default function RootLayout({ children }) {
