@@ -1,14 +1,19 @@
 'use client';
 
 import { useState } from 'react';
+import DatasetPreview from '../components/dataset-preview';
 import IntakeForm from '../components/intake-form';
 import { Brand } from '../components/icons';
 
 export default function ProcessingPage() {
-  const [imported_filename, set_imported_filename] = useState('');
+  const [dataset, set_dataset] = useState(null);
 
-  function show_imported_dataset(file) {
-    set_imported_filename(file.name);
+  function show_imported_dataset(file, profile) {
+    set_dataset(previous => {
+      // Each import remounts the preview to reset its worker and pagination.
+      const dataset_id = (previous?.id ?? 0) + 1;
+      return { id: dataset_id, file, filename: file.name, profile };
+    });
   }
 
   return (
@@ -21,7 +26,7 @@ export default function ProcessingPage() {
           <h1>Cloud-Based Parallel Data Processing</h1>
         </div>
         <IntakeForm onImport={show_imported_dataset} />
-        {imported_filename && <p className="dataset-name" role="status">Imported {imported_filename}.</p>}
+        {dataset && <DatasetPreview key={dataset.id} dataset={dataset} />}
       </main>
     </>
   );

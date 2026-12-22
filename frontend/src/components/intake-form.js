@@ -35,8 +35,8 @@ export default function IntakeForm({ onImport }) {
     set_is_importing(true);
     set_upload_error('');
     try {
-      await sendDataset(selected_file);
-      onImport(selected_file);
+      const profile = await sendDataset(selected_file);
+      onImport(selected_file, profile);
     } catch (failure) {
       // Keep the selection so the user can retry a failed upload.
       set_upload_error(

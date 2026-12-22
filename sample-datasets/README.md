@@ -2,7 +2,7 @@
 
 Select **Upload dataset** in the app and choose a file from this folder.
 
-| File | Size | Dataset contents |
+| File | Size | Expected import result |
 | --- | ---: | --- |
 | [small/orders.csv](small/orders.csv) | 212 B | 8 rows, 2 missing values |
 | [small/orders.json](small/orders.json) | 646 B | 8 rows, 2 missing values |

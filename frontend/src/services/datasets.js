@@ -23,8 +23,8 @@ export async function sendDataset(file) {
   const body = await postDatasetFile('/api/datasets', file, {
     failure_message: 'The service could not process this dataset.',
   });
-  if (typeof body?.filename !== 'string') {
-    throw new Error('The service did not confirm the import. Try importing the file again.');
+  if (!Array.isArray(body?.profile?.columns)) {
+    throw new Error('The service did not return a data profile. Try importing the file again.');
   }
-  return body;
+  return body.profile;
 }

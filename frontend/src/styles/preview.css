@@ -1,0 +1,59 @@
+.dataset-preview { display: grid; gap: 16px; margin-top: 20px; }
+.import-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+  background: #fafbf6;
+}
+.import-summary > div {
+  padding: 18px clamp(10px, 3vw, 24px);
+}
+.import-summary > div + div { border-left: 1px solid var(--line); }
+.import-summary dt {
+  color: var(--muted);
+  font-size: .825rem;
+  font-weight: 600;
+}
+.import-summary dd {
+  min-height: 1.2em;
+  margin: 5px 0 0;
+  color: #283717;
+  font: 600 clamp(1.25rem, 4vw, 1.875rem)/1.2 var(--mono);
+  letter-spacing: -.05em;
+  overflow-wrap: anywhere;
+}
+.preview-table-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 16px clamp(14px, 2vw, 22px);
+  border-bottom: 1px solid var(--line);
+}
+.preview-table-heading h2 {
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -.035em;
+}
+.preview-table-heading p { color: var(--muted); font-size: .8rem; }
+@media (max-width: 540px) {
+  .import-summary > div { padding-block: 13px; }
+  .import-summary dt { font-size: .76rem; }
+}
+
+.imported-rows { overflow: hidden; }
+.imported-rows th, .imported-rows td {
+  max-width: 250px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-pagination {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+.row-pagination button:disabled { opacity: .6; }

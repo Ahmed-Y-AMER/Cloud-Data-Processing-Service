@@ -1,9 +1,10 @@
 import '../styles/intake.css';
 import '../styles/processing.css';
+import '../styles/preview.css';
 
 export const metadata = {
   title: 'Parallel Data Processing Service',
-  description: 'Import and validate CSV or JSON datasets.',
+  description: 'Import CSV or JSON datasets and profile them with parallel workers.',
 };
 
 export default function RootLayout({ children }) {
