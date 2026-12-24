@@ -1,1 +1,1 @@
-export { postTableOperation as POST } from '@backend/routes/table-operation.js';
+export { postTableOperation as POST } from '@backend/api.js';

@@ -1,4 +1,4 @@
-import { ROW_PREVIEW_LIMIT as PAGE_SIZE } from '@backend/processing/preview.js';
+import { ROW_PREVIEW_LIMIT as PAGE_SIZE } from '@backend/processing/records.js';
 
 const count = new Intl.NumberFormat('en-US');
 

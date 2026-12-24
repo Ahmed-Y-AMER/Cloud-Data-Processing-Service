@@ -1,6 +1,6 @@
 # Sample datasets
 
-Select **Upload dataset** in the app and choose a file from this folder.
+Choose a file from this folder and select **Import dataset**.
 
 | File | Size | Expected import result |
 | --- | ---: | --- |
@@ -15,4 +15,4 @@ All valid files use the fields order_id, region, units, unit_price, and shipped.
 The two small files represent the same records. Each contains one duplicate row and two rows with missing values.
 
 Try **Group and sum** with region as the group and units as the numeric column. The small files give East 11, North 7, South 5, and West 1.
-In **Prepare data**, selecting both cleaning rules leaves five rows.
+In **Prepare data**, select both cleaning rules and click **Clean rows**. The profile now shows five rows and zero missing values. Run the same group operation to get East 4, North 5, South 5, and West 1. **Return to original** restores all eight rows.

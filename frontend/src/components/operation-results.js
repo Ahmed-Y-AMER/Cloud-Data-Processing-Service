@@ -1,11 +1,19 @@
 import { useState } from 'react';
-import { COLUMN_PREVIEW_LIMIT, formatPreviewRows, ROW_PREVIEW_LIMIT } from '@backend/processing/preview.js';
-import { downloadOperation } from '../services/table-operation';
-import { Icon } from './icons';
+import { COLUMN_PREVIEW_LIMIT, formatPreviewRows, ROW_PREVIEW_LIMIT } from '@backend/processing/records.js';
 import RowPagination from './row-pagination';
 
 const count = new Intl.NumberFormat('en-US');
 const decimal = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 9 });
+
+export function ExecutionDetails({ result }) {
+  const partitions = result.partitions.length;
+  return (
+    <span className="execution-details">
+      Apache Spark · {partitions} {partitions === 1 ? 'partition' : 'partitions'} · {count.format(result.elapsedMs)} ms
+      {result.cluster && <> · {result.cluster.workerCount} registered workers · {result.cluster.cores} cores</>}
+    </span>
+  );
+}
 
 function value_label(value) {
   if (value === null) {
@@ -90,17 +98,14 @@ function PreviewResultRows({ result }) {
   );
 }
 
-export default function OperationResults({ result, filename }) {
+export default function OperationResults({ result }) {
   const stats = result.kind === 'stats';
   let title = 'Result preview';
   let overview;
   if (stats) {
     title = 'Statistics for ' + (result.column || '(unnamed)');
-    overview = count.format(result.rowCount) + ' rows analyzed · 1 summary row';
+    overview = count.format(result.rowCount) + ' rows analyzed';
   } else {
-    if (result.kind === 'clean') {
-      title = 'Prepared data summary';
-    }
     overview = count.format(result.resultCount) + ' of ' + count.format(result.rowCount) + ' rows · ' + count.format(result.fields.length) + ' columns';
     if (result.fields.length > COLUMN_PREVIEW_LIMIT) {
       overview += ' · First ' + COLUMN_PREVIEW_LIMIT + ' columns';
@@ -112,11 +117,8 @@ export default function OperationResults({ result, filename }) {
       <div className="preview-table-heading">
         <div>
           <h3>{title}</h3>
-          <p>{overview}</p>
+          <p>{overview} · <ExecutionDetails result={result} /></p>
         </div>
-        <button type="button" className="quiet-button operation-export" onClick={() => downloadOperation(result, filename)}>
-          <Icon name="download" size={15} />Download CSV
-        </button>
       </div>
       {stats ? <StatsResults statistics={result.statistics} /> : <PreviewResultRows result={result} />}
     </div>

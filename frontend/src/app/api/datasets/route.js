@@ -1,1 +1,1 @@
-export { postDataset as POST } from '@backend/routes/datasets.js';
+export { postDataset as POST } from '@backend/api.js';

@@ -1,10 +1,8 @@
-import '../styles/intake.css';
-import '../styles/processing.css';
-import '../styles/preview.css';
+import './globals.css';
 
 export const metadata = {
   title: 'Parallel Data Processing Service',
-  description: 'Import, profile, and process CSV or JSON datasets with parallel workers.',
+  description: 'Import, profile, and process CSV or JSON datasets with Apache Spark on Azure.',
 };
 
 export default function RootLayout({ children }) {

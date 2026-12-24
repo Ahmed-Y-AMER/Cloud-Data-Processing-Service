@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { downloadGroupSum, requestGroupSum } from '../services/group-sum';
-import { Icon } from './icons';
+import { requestGroupSum } from '../services/datasets';
+import { ExecutionDetails } from './operation-results';
 import RowPagination from './row-pagination';
-import { ROW_PREVIEW_LIMIT } from '@backend/processing/preview.js';
+import { ROW_PREVIEW_LIMIT } from '@backend/processing/records.js';
 
 const group_types = new Set(['text', 'number', 'boolean']);
 const format_count = new Intl.NumberFormat('en-US');
@@ -22,7 +22,7 @@ function ColumnSelect({ id, label, options, value, onChange: on_change, disabled
   );
 }
 
-function GroupResults({ result, dataset }) {
+function GroupResults({ result }) {
   const [start, set_start] = useState(0);
   const { groups, groupBy: group_by, sumColumn: sum_column, rowCount: row_count } = result;
 
@@ -31,11 +31,8 @@ function GroupResults({ result, dataset }) {
       <div className="preview-table-heading">
         <div>
           <h3 id="group-results-title">Group totals</h3>
-          <p>{format_count.format(groups.length)} {groups.length === 1 ? 'group' : 'groups'} · {format_count.format(row_count)} {row_count === 1 ? 'row' : 'rows'}</p>
+          <p>{format_count.format(groups.length)} {groups.length === 1 ? 'group' : 'groups'} · {format_count.format(row_count)} {row_count === 1 ? 'row' : 'rows'} · <ExecutionDetails result={result} /></p>
         </div>
-        <button type="button" className="quiet-button operation-export" onClick={() => downloadGroupSum(result, dataset.filename)}>
-          <Icon name="download" size={15} />Download CSV
-        </button>
       </div>
       <div className="table-scroll" role="region" aria-label="Group totals table" tabIndex={0}>
         <table aria-labelledby="group-results-title">
@@ -104,21 +101,15 @@ export default function GroupSum({ dataset }) {
     const controller = new AbortController();
     request.current = controller;
 
-    try {
-      const totals = await requestGroupSum(dataset.file, group_columns[group_index], sum_columns[sum_index], controller.signal);
-      if (!controller.signal.aborted) {
-        set_result(totals);
-      }
-    } catch (failure) {
-      if (!controller.signal.aborted) {
-        set_error(failure instanceof Error && failure.message ? failure.message : 'The totals could not be calculated. Try again.');
-      }
-    } finally {
-      request.current = null;
-      if (!controller.signal.aborted) {
-        set_pending(false);
-      }
-    }
+    const result = await requestGroupSum(dataset.datasetId ?? dataset.file, group_columns[group_index], sum_columns[sum_index], controller.signal).catch(error => {
+      if (!controller.signal.aborted) set_error(error.message);
+      return null;
+    });
+    request.current = null;
+    if (controller.signal.aborted) return;
+    set_pending(false);
+    if (!result) return;
+    set_result(result);
   }
 
   let status_message = '';
@@ -141,15 +132,13 @@ export default function GroupSum({ dataset }) {
           <ColumnSelect id="sum-column" label="Column to sum" options={sum_columns} value={sum_index}
             onChange={value => change_column(set_sum_index, value)} disabled={pending} />
           <button type="submit" className="submit-button" disabled={pending || !columns_selected}>
-            {pending ? 'Calculating…' : 'Calculate totals'}
+            Calculate totals
           </button>
         </form>
       ) : <p className="no-columns">This operation needs at least one data row and one numeric column.</p>}
       {error && <p className="form-error operation-message" role="alert">{error}</p>}
-      <p className="visually-hidden" role="status">
-        {status_message}
-      </p>
-      {result && <GroupResults result={result} dataset={dataset} />}
+      <p className={status_message ? 'spark-status operation-message' : 'visually-hidden'} role="status">{status_message}</p>
+      {result && <GroupResults result={result} />}
     </section>
   );
 }

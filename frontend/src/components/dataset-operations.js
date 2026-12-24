@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import GroupSum from './group-sum';
-import OperationResults from './operation-results';
-import { requestOperation } from '../services/table-operation';
+import OperationResults, { ExecutionDetails } from './operation-results';
+import { prepareDataset } from '@backend/processing/operation-output.js';
+import { requestOperation } from '../services/datasets';
 
 const operations = [
   ['group', 'Group and sum'],
@@ -81,7 +82,7 @@ function operation_from_form(kind, form, columns, operator, type) {
   }
 }
 
-function TableOperation({ kind, dataset }) {
+function TableOperation({ kind, dataset, onPrepared }) {
   const [selected_column, set_selected_column] = useState('');
   const [operator, set_operator] = useState('eq');
   const [pending, set_pending] = useState(false);
@@ -121,20 +122,19 @@ function TableOperation({ kind, dataset }) {
     const controller = new AbortController();
     request.current = controller;
     set_pending(true);
-    try {
-      const operation_result = await requestOperation(dataset.file, operation, controller.signal);
-      if (!controller.signal.aborted) {
-        set_result(operation_result);
-      }
-    } catch (failure) {
-      if (!controller.signal.aborted) {
-        set_error(failure instanceof Error && failure.message ? failure.message : 'The operation failed. Try again.');
-      }
-    } finally {
-      request.current = null;
-      if (!controller.signal.aborted) {
-        set_pending(false);
-      }
+    const result = await requestOperation(dataset.datasetId ?? dataset.file, operation, controller.signal).catch(error => {
+      if (!controller.signal.aborted) set_error(error.message);
+      return null;
+    });
+    request.current = null;
+    if (controller.signal.aborted) return;
+    set_pending(false);
+    if (!result) return;
+    if (kind === 'clean') {
+      const prepared = prepareDataset(result, dataset.filename);
+      onPrepared({ ...prepared, datasetId: result.datasetId, result });
+    } else {
+      set_result(result);
     }
   }
 
@@ -149,6 +149,7 @@ function TableOperation({ kind, dataset }) {
     <section className="surface table-operation" aria-labelledby="operation-form-heading">
       <div className="preview-table-heading">
         <h3 id="operation-form-heading">{titles.get(kind)}</h3>
+        {kind === 'clean' && <p>Cleaning starts from the original file. The result becomes the input for every operation.</p>}
       </div>
       {row_count > 0 && has_required_columns ? (
         <form onSubmit={run_operation} aria-busy={pending} onChange={() => {
@@ -180,25 +181,45 @@ function TableOperation({ kind, dataset }) {
               </div>
             )}
             {kind === 'stats' && <ColumnField name="column" label="Numeric column" columns={numeric_columns} />}
-            <button type="submit" className="submit-button">{pending ? 'Running…' : button_labels[kind]}</button>
+            <button type="submit" className="submit-button">{button_labels[kind]}</button>
           </fieldset>
         </form>
       ) : <p className="no-columns">This operation needs data rows and suitable columns.</p>}
       {error && <p className="form-error operation-message" role="alert">{error}</p>}
-      <p className="visually-hidden" role="status">{status_message}</p>
-      {result && <OperationResults result={result} filename={dataset.filename} />}
+      <p className={status_message ? 'spark-status operation-message' : 'visually-hidden'} role="status">{status_message}</p>
+      {result && <OperationResults result={result} />}
     </section>
   );
 }
 
-export default function DatasetOperations({ dataset }) {
+const format_count = new Intl.NumberFormat('en-US');
+
+export default function DatasetOperations({ dataset, original, onPrepared }) {
   const [operation_kind, select_operation] = useState('');
+  const picker = useRef(null);
+  const prepared = dataset !== original;
+
+  function change_input(next) {
+    onPrepared(next);
+    select_operation('');
+    picker.current?.focus({ preventScroll: true });
+  }
 
   return (
     <div className="dataset-operations">
+      {prepared && (
+        <div className="prepared-input">
+          <p role="status">
+            <strong>Prepared data</strong>
+            <span>{format_count.format(dataset.profile.rowCount)} of {format_count.format(original.profile.rowCount)} rows</span>
+            {dataset.result && <ExecutionDetails result={dataset.result} />}
+          </p>
+          <button className="quiet-button" type="button" onClick={() => change_input(null)}>Return to original</button>
+        </div>
+      )}
       <div className="operation-picker">
         <label className="input-label" htmlFor="operation-type">Operation</label>
-        <select id="operation-type" value={operation_kind} onChange={event => select_operation(event.currentTarget.value)}>
+        <select id="operation-type" ref={picker} value={operation_kind} onChange={event => select_operation(event.currentTarget.value)}>
           <option value="">Choose a task</option>
           <optgroup label="Data preparation">
             <option value="clean">Prepare data</option>
@@ -208,8 +229,12 @@ export default function DatasetOperations({ dataset }) {
           </optgroup>
         </select>
       </div>
-      {operation_kind === 'group' ? <GroupSum dataset={dataset} />
-        : operation_kind && <TableOperation key={operation_kind} kind={operation_kind} dataset={dataset} />}
+      {operation_kind === 'group'
+        ? <GroupSum dataset={dataset} />
+        : operation_kind && (
+          <TableOperation key={operation_kind} kind={operation_kind}
+            dataset={operation_kind === 'clean' ? original : dataset} onPrepared={change_input} />
+        )}
     </div>
   );
 }

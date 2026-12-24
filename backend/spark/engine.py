@@ -1,0 +1,229 @@
+"""Local Spark jobs for the dataset operation routes. One JSON request per line."""
+import json
+import math
+import os
+import shutil
+import sys
+import traceback
+from pathlib import Path
+
+import pyarrow as pa
+from pyspark.sql import SparkSession, functions as F
+
+
+BATCH_ROWS = 8192
+
+
+def make_session(threads=4, cluster_cores=None):
+    # Some IDE runtimes set JAVA_HOME but omit the vector module required by Spark.
+    java_home = os.environ.get("JAVA_HOME")
+    javac = shutil.which("javac")
+    if os.environ.get("DATA_SPARK_JAVA_HOME"):
+        os.environ["JAVA_HOME"] = os.environ["DATA_SPARK_JAVA_HOME"]
+    elif javac and (not java_home or not (Path(java_home) / "jmods/jdk.incubator.vector.jmod").exists()):
+        os.environ["JAVA_HOME"] = str(Path(javac).resolve().parents[1])
+    os.environ["PYSPARK_PYTHON"] = sys.executable
+    master = os.environ.get("DATA_SPARK_MASTER_URL")
+    host = os.environ["DATA_SPARK_DRIVER_HOST"] if master else "127.0.0.1"
+    os.environ["SPARK_LOCAL_IP"] = host
+    parallelism = cluster_cores if master else threads
+    builder = (SparkSession.builder.master(master or f"local[{threads}]")
+               .appName("Dataset operations")
+               .config("spark.ui.enabled", "false")
+               .config("spark.sql.execution.arrow.localRelationThreshold", "0")
+               .config("spark.sql.execution.arrow.maxRecordsPerBatch", str(BATCH_ROWS))
+               .config("spark.ui.showConsoleProgress", "false")
+               .config("spark.driver.host", host)
+               .config("spark.driver.bindAddress", host)
+               .config("spark.sql.shuffle.partitions", str(parallelism)))
+
+    if master:
+        if not master.startswith("spark://") or not cluster_cores or cluster_cores < 1:
+            raise ValueError("A standalone Spark master and registered worker cores are required")
+        cores_per_worker = int(os.environ.get("DATA_SPARK_WORKER_CORES", "2"))
+        builder = (builder.config("spark.executor.cores", str(cores_per_worker))
+                   .config("spark.executor.memory", os.environ.get("DATA_SPARK_EXECUTOR_MEMORY", "3g"))
+                   .config("spark.cores.max", str(cluster_cores))
+                   .config("spark.default.parallelism", str(cluster_cores))
+                   .config("spark.dynamicAllocation.enabled", "false")
+                   .config("spark.scheduler.minRegisteredResourcesRatio", "1.0")
+                   .config("spark.scheduler.maxRegisteredResourcesWaitingTime", "60s"))
+    return builder.getOrCreate()
+
+
+def frame_for(spark, records, options):
+    kind = options["kind"]
+    if kind == "clean":
+        schema = {"idx": pa.int64(), "present": pa.int64(), "fingerprint": pa.string()}
+    elif kind == "group":
+        schema = {"idx": pa.int64(), "label": pa.string(), "amount": pa.float64()}
+    elif kind == "stats":
+        schema = {"amount": pa.float64()}
+    else:
+        target = options.get("value")
+        data_type = pa.float64()
+        if options.get("operator") == "missing" or isinstance(target, bool):
+            data_type = pa.bool_()
+        elif isinstance(target, str):
+            data_type = pa.string()
+        schema = {"idx": pa.int64(), "item": data_type}
+
+    arrays = [pa.array((row[i] for row in records), type=dtype) for i, dtype in enumerate(schema.values())]
+    table = pa.Table.from_arrays(arrays, names=list(schema))
+    return partition_table(spark, table)
+
+
+def partition_table(spark, table):
+    # Keep each Arrow batch as a distinct Spark partition. Large inputs use
+    # multiple tasks per thread, with extra batches for wide values.
+    partitions = min(len(table), max(spark.sparkContext.defaultParallelism,
+                                     math.ceil(len(table) / BATCH_ROWS),
+                                     math.ceil(table.nbytes / (800 * 1024))))
+    offsets = [i * len(table) // partitions for i in range(partitions + 1)]
+    chunks = [table.slice(a, b - a) for a, b in zip(offsets, offsets[1:])]
+    sizes = [{"id": i + 1, "rowCount": len(chunk)} for i, chunk in enumerate(chunks)]
+    return spark.createDataFrame(pa.concat_tables(chunks)), sizes
+
+
+def profile(spark, records, options):
+    names = options["names"]
+    columns = []
+    count = options["rowCount"]
+    if not count or not names:
+        count = spark.range(count).count()
+        columns = [dict(name=name, type="empty", missing=0, min=None, max=None, mean=None)
+                   for name in names]
+    # Limit the number of aggregate expressions in each query for wide uploads.
+    for offset in range(0, len(names) if count else 0, 32):
+        arrays = {}
+        measures = [F.count("*")]
+        for i, values in enumerate(records[offset:offset + 32]):
+            # Use generated Spark names. File headers may contain dots or backticks.
+            tag, number = f"t{i}", f"n{i}"
+            types = (v if v is None or isinstance(v, str) else "number" for v in values)
+            numbers = (None if isinstance(v, str) else v for v in values)
+            arrays[tag] = pa.array(types, type=pa.string())
+            arrays[number] = pa.array(numbers, type=pa.float64())
+            measures.extend([F.count(tag), F.min(tag), F.max(tag),
+                             F.min(number), F.max(number), F.avg(number)])
+
+        frame, _ = partition_table(spark, pa.table(arrays))
+        result = frame.agg(*measures).first()
+        count = result[0]
+        for i, name in enumerate(names[offset:offset + 32]):
+            present, first, last, low, high, mean = result[1 + 6 * i:7 + 6 * i]
+            kind = first or "empty"
+            if first != last:
+                kind = "mixed"
+            if kind != "number":
+                low = high = mean = None
+            elif not math.isfinite(mean):
+                scale = max(abs(low), abs(high))
+                mean = frame.agg(F.avg(F.col(f"n{i}") / scale)).first()[0] * scale
+            columns.append(dict(name=name, type=kind, missing=count - present,
+                                min=low, max=high, mean=mean))
+
+    return dict(rowCount=count, columnCount=len(columns), columns=columns,
+                missingValueCount=sum(column["missing"] for column in columns))
+
+
+def filter_rows(frame, options):
+    item = F.col("item")
+    operator = options["operator"]
+    target = options.get("value")
+    if operator == "missing":
+        return frame.where(item.isNull())
+    if operator == "contains":
+        return frame.where(item.contains(target))
+    if operator == "gt":
+        return frame.where(item > target)
+    if operator == "lt":
+        return frame.where(item < target)
+    return frame.where(item == target)
+
+
+def statistics(frame, row_count):
+    amount = F.col("amount")
+    n, low, high = frame.agg(F.count(amount), F.min(amount), F.max(amount)).first()
+    stats = dict(count=n, missing=row_count - n, min=low, max=high, mean=low, bins=[])
+    if not n:
+        return stats
+    if low == high:
+        stats["bins"] = [dict(lower=low, upper=low, count=n)]
+        return stats
+
+    # Scale before subtracting so opposite, very large numbers have a finite range.
+    scale = max(abs(low), abs(high))
+    start = low / scale
+    width = (high / scale - start) / 8
+    scaled = amount / scale
+    bucket = F.floor((scaled - start) / width)
+    bucket = F.greatest(F.lit(0), F.least(F.lit(7), bucket))
+    totals = (frame.where(amount.isNotNull()).groupBy(bucket.alias("bucket"))
+              .agg(F.count(amount), F.sum(scaled)).collect())
+    counts = {b: count for b, count, _ in totals}
+    mean = math.fsum(total for _, _, total in totals) / n
+    stats["mean"] = min(1, max(-1, mean)) * scale
+    for i in range(8):
+        stats["bins"].append(dict(
+            lower=low if i == 0 else (start + i * width) * scale,
+            upper=high if i == 7 else (start + (i + 1) * width) * scale,
+            count=counts.get(i, 0)))
+    return stats
+
+
+def execute(spark, records, options):
+    kind = options["kind"]
+    if kind == "profile":
+        return profile(spark, records, options)
+    frame, partitions = frame_for(spark, records, options)
+    if kind == "group":
+        groups = (frame.groupBy("label")
+                  .agg(F.count("*"), F.count("amount"), F.sum("amount"), F.min("idx").alias("first_idx"))
+                  .orderBy("first_idx").drop("first_idx").collect())
+        if any(row[3] is not None and not math.isfinite(row[3]) for row in groups):
+            return {"overflow": True}
+        return dict(partitions=partitions, groups=groups)
+    if kind == "stats":
+        frame.persist()
+        try:
+            return dict(partitions=partitions, statistics=statistics(frame, len(records)))
+        finally:
+            frame.unpersist()
+    if kind == "sort":
+        item = F.col("item")
+        key = item.desc_nulls_last() if options["direction"] == "desc" else item.asc_nulls_last()
+        frame = frame.orderBy(key, "idx")
+    elif kind == "filter":
+        frame = filter_rows(frame, options)
+    elif kind == "clean":
+        if options["dropMissing"]:
+            frame = frame.where(F.col("present") == options["fieldCount"])
+        if options["deduplicate"]:
+            frame = frame.groupBy("fingerprint").agg(F.min("idx").alias("idx")).orderBy("idx")
+    else:
+        raise ValueError("Unknown operation")
+    return dict(partitions=partitions, indices=[row.idx for row in frame.select("idx").collect()])
+
+
+def main():
+    threads = int(os.environ.get("DATA_SPARK_THREADS", "4"))
+    spark = make_session(threads)
+    try:
+        for line in sys.stdin:
+            job = json.loads(line)
+            try:
+                result = execute(spark, job["records"], job["options"])
+                reply = json.dumps(dict(id=job["id"], result=result), allow_nan=False)
+                del result
+            except Exception:
+                traceback.print_exc(file=sys.stderr)
+                reply = json.dumps(dict(id=job["id"], error=True))
+            print("RESULT " + reply, flush=True)
+            del job, line, reply
+    finally:
+        spark.stop()
+
+
+if __name__ == "__main__":
+    main()
