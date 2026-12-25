@@ -180,6 +180,18 @@ def statistics(frame, row_count):
     return stats
 
 
+def finite_regression_value(value, name):
+    value = float(value)
+    if not math.isfinite(value):
+        raise ValueError(f"Linear regression produced a non-finite {name}; check for extreme values.")
+    return value
+
+
+def finite_r_squared(value):
+    value = float(value)
+    return value if math.isfinite(value) else None
+
+
 def regression(spark, records, options):
     frame, partitions = frame_for(spark, records, options)
     feature_names = [f"feature_{i}" for i in range(len(options["features"]))]
@@ -222,6 +234,7 @@ def regression(spark, records, options):
         r2 = RegressionEvaluator(
             labelCol="target", predictionCol="prediction", metricName="r2"
         ).evaluate(predictions)
+        r2 = finite_r_squared(r2)
 
         preview = predictions.select("target", "prediction").limit(20).collect()
         return dict(
@@ -230,13 +243,17 @@ def regression(spark, records, options):
             features=options["features"],
             trainingCount=training_count,
             testCount=test_count,
-            rmse=rmse,
-            mae=mae,
+            rmse=finite_regression_value(rmse, "RMSE"),
+            mae=finite_regression_value(mae, "MAE"),
             r2=r2,
-            intercept=model.intercept,
-            coefficients=[float(value) for value in model.coefficients],
+            intercept=finite_regression_value(model.intercept, "intercept"),
+            coefficients=[finite_regression_value(value, "coefficient")
+                          for value in model.coefficients],
             predictions=[
-                {"actual": float(row.target), "predicted": float(row.prediction)}
+                {
+                    "actual": finite_regression_value(row.target, "actual value"),
+                    "predicted": finite_regression_value(row.prediction, "prediction"),
+                }
                 for row in preview
             ],
         )

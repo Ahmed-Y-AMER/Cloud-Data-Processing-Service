@@ -76,9 +76,10 @@ function RegressionResults({ result }) {
     <>
       <dl className="operation-metrics">
         {metrics.map(([label, value]) => (
-          <div key={label}><dt>{label}</dt><dd>{decimal.format(value)}</dd></div>
+          <div key={label}><dt>{label}</dt><dd>{value_label(value)}</dd></div>
         ))}
       </dl>
+      {result.r2 === null && <p>R-squared is unavailable for this test split.</p>}
       <p>
         Target: <strong>{result.target}</strong>. Features: {result.features.join(', ') || 'None'}.
         {' '}Trained on {count.format(result.trainingCount)} rows and tested on {count.format(result.testCount)} rows.
