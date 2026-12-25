@@ -83,6 +83,21 @@ export async function saveDataset(file, format, profile, original_dataset_id) {
   return dataset_id;
 }
 
+export async function saveOperationOutput(job_id, operation, filename, result) {
+  if (!storageEnabled()) return;
+  if (!/^[a-f0-9-]{36}$/i.test(job_id)) {
+    throw new UploadError(400, 'Use a valid job ID.');
+  }
+  const record = {
+    jobId: job_id,
+    operation,
+    filename,
+    createdAt: new Date().toISOString(),
+    result,
+  };
+  await upload_blob('outputs/' + job_id + '.json', Buffer.from(JSON.stringify(record)), 'application/json');
+}
+
 export async function readSavedProfile(dataset_id) {
   const bytes = await download_blob(dataset_key(dataset_id, 'profile.json'));
   return JSON.parse(bytes.toString('utf8'));

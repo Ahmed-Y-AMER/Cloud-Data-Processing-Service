@@ -9,11 +9,12 @@ const operations = [
   ['filter', 'Filter rows'],
   ['sort', 'Sort rows'],
   ['stats', 'Statistics and distribution'],
+  ['regression', 'Linear regression'],
 ];
 const titles = new Map([['clean', 'Prepare data'], ...operations]);
 const button_labels = {
   filter: 'Apply filter', sort: 'Sort rows', clean: 'Clean rows',
-  stats: 'Calculate statistics',
+  stats: 'Calculate statistics', regression: 'Train linear regression',
 };
 const scalar_types = new Set(['number', 'text', 'boolean']);
 const operators = {
@@ -79,11 +80,19 @@ function operation_from_form(kind, form, columns, operator, type) {
     case 'sort': return { kind, column, direction: form.get('direction') };
     case 'clean': return { kind, dropMissing: form.has('dropMissing'), deduplicate: form.has('deduplicate') };
     case 'stats': return { kind, column };
+    case 'regression': {
+      return {
+        kind,
+        target: form.get('target'),
+        features: form.getAll('feature'),
+      };
+    }
   }
 }
 
 function TableOperation({ kind, dataset, onPrepared }) {
   const [selected_column, set_selected_column] = useState('');
+  const [target_column, set_target_column] = useState('');
   const [operator, set_operator] = useState('eq');
   const [pending, set_pending] = useState(false);
   const [error, set_error] = useState('');
@@ -103,7 +112,13 @@ function TableOperation({ kind, dataset, onPrepared }) {
   }
 
   const type = selected_column === '' ? 'text' : columns[Number(selected_column)].type;
-  const has_required_columns = kind === 'clean' || (kind === 'stats' ? numeric_columns.length > 0 : scalar_columns.length > 0);
+  const has_required_columns = kind === 'clean'
+    ? true
+    : kind === 'stats'
+      ? numeric_columns.length > 0
+      : kind === 'regression'
+        ? numeric_columns.length >= 2
+        : scalar_columns.length > 0;
 
   // Switching operations unmounts this form. Ignore responses from the old selection.
   useEffect(() => () => request.current?.abort(), []);
@@ -116,6 +131,10 @@ function TableOperation({ kind, dataset, onPrepared }) {
     set_result(null);
     if (kind === 'clean' && !operation.deduplicate && !operation.dropMissing) {
       set_error('Choose at least one cleaning rule.');
+      return;
+    }
+    if (kind === 'regression' && (!operation.target || operation.features.length === 0)) {
+      set_error('Choose a numeric target and at least one numeric feature.');
       return;
     }
 
@@ -172,6 +191,28 @@ function TableOperation({ kind, dataset, onPrepared }) {
                   <label className="input-label" htmlFor="op-direction">Direction</label>
                   <select id="op-direction" name="direction"><option value="asc">Ascending</option><option value="desc">Descending</option></select>
                 </div>
+              </>
+            )}
+            {kind === 'regression' && (
+              <>
+                <div>
+                  <label className="input-label" htmlFor="op-target">Target column</label>
+                  <select id="op-target" name="target" required value={target_column}
+                    onChange={event => set_target_column(event.target.value)}>
+                    <option value="">Choose a numeric target</option>
+                    {numeric_columns.map(({ name, index }) => (
+                      <option key={index} value={name}>{name || '(unnamed)'}</option>
+                    ))}
+                  </select>
+                </div>
+                <fieldset className="operation-checks">
+                  <legend className="input-label">Feature columns</legend>
+                  {numeric_columns.filter(column => column.name !== target_column).map(({ name, index }) => (
+                    <label key={index}>
+                      <input type="checkbox" name="feature" value={name} /> {name || '(unnamed)'}
+                    </label>
+                  ))}
+                </fieldset>
               </>
             )}
             {kind === 'clean' && (

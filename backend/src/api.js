@@ -5,7 +5,7 @@ import {
 import { runJob, listJobs } from './jobs.js';
 import { profileDataset, runSparkOperation } from './processing/spark-operation.js';
 import { prepareDataset } from './processing/operation-output.js';
-import { readSavedFile, readSavedProfile, saveDataset, storageEnabled } from './storage.js';
+import { readSavedFile, readSavedProfile, saveDataset, saveOperationOutput, storageEnabled } from './storage.js';
 
 const noCache = { 'Cache-Control': 'no-store' };
 const importFailure = 'The intake service could not complete the request.';
@@ -65,6 +65,8 @@ async function importDataset(request) {
     const elapsedMs = Math.round(performance.now() - start);
     const datasetId = storageEnabled() ? await saveDataset(file, format, profile) : undefined;
     return { profile, engine: 'spark', elapsedMs, datasetId };
+  }, async (jobId, result) => {
+    await saveOperationOutput(jobId, 'Profile dataset', file.name, result);
   });
   return Response.json(output, { status: 201 });
 }
@@ -96,6 +98,8 @@ async function runOperation(request, checkOptions, failure) {
       result.datasetId = await saveDataset(prepared.file, format, result.profile, metadata.originalDatasetId ?? datasetId);
     }
     return { ...result, engine: 'spark', elapsedMs };
+  }, async (jobId, result) => {
+    await saveOperationOutput(jobId, name, source.name, result);
   });
   return Response.json(output);
 }

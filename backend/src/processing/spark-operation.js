@@ -151,7 +151,9 @@ export async function runSparkOperation(format, value, operation) {
   const fields = new Set(header);
   const kind = operation.kind ?? 'group';
   const columns = kind === 'group' ? [operation.groupBy, operation.sumColumn]
-    : kind === 'clean' ? [] : [operation.column];
+    : kind === 'clean' ? []
+    : kind === 'regression' ? [operation.target, ...operation.features]
+    : [operation.column];
   const indexes = columns.map(name => header?.indexOf(name));
   const rows = [];
   const records = [];
@@ -173,6 +175,11 @@ export async function runSparkOperation(format, value, operation) {
       case 'clean': {
         const present = operation.dropMissing ? Object.values(record).filter(v => !isMissing(v)).length : 0;
         records.push([id, present, operation.deduplicate ? duplicateKey(row) : null]);
+        break;
+      }
+      case 'regression': {
+        const values = [numericValue(cell(0)), ...operation.features.map((_, i) => numericValue(cell(i + 1)))];
+        records.push([id, ...values]);
         break;
       }
       case 'filter':
@@ -201,6 +208,9 @@ export async function runSparkOperation(format, value, operation) {
   const result = await runSpark({ options, records });
   if (result.overflow) throw new UploadError(400, 'A group total is too large to sum with this dataset.');
   const source_info = { rowCount: records.length, partitions: result.partitions, cluster: result.cluster };
+  if (kind === 'regression') {
+    return { ...source_info, kind, resultCount: result.testCount, ...result };
+  }
   if (kind === 'group') {
     const groups = result.groups.map(([key, rows, values, total]) => ({ key: JSON.parse(key), rows, values, total }));
     return { ...source_info, ...operation, groups: groups.sort(compareGroups) };

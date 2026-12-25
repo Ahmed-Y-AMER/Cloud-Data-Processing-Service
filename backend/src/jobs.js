@@ -18,7 +18,7 @@ async function save_job(job) {
   });
 }
 
-export async function runJob(operation, filename, failure_message, execute) {
+export async function runJob(operation, filename, failure_message, execute, saveOutput) {
   const job = {
     id: randomUUID(),
     operation,
@@ -41,6 +41,17 @@ export async function runJob(operation, filename, failure_message, execute) {
     throw error;
   });
 
+  if (saveOutput) {
+    await saveOutput(job.id, result).catch(async error => {
+      await save_job({
+        ...job,
+        status: 'failed',
+        completedAt: new Date().toISOString(),
+        error: error instanceof UploadError ? error.message : 'The operation result could not be saved.',
+      });
+      throw error;
+    });
+  }
   await save_job({ ...job, status: 'completed', completedAt: new Date().toISOString() });
   return result;
 }

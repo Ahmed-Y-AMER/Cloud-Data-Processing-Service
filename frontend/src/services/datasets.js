@@ -80,7 +80,9 @@ export async function requestOperation(file, operation, signal) {
   });
   const has_expected_output = operation.kind === 'stats'
     ? Array.isArray(result?.statistics?.bins)
-    : Array.isArray(result?.rows) && Array.isArray(result?.fields);
+    : operation.kind === 'regression'
+      ? Array.isArray(result?.features) && Array.isArray(result?.predictions)
+      : Array.isArray(result?.rows) && Array.isArray(result?.fields);
   if (result?.kind !== operation.kind || !has_expected_output
     || (operation.kind === 'clean' && !Array.isArray(result.profile?.columns))) {
     throw new Error('The service returned an incomplete result. Try running the operation again.');

@@ -66,6 +66,53 @@ function StatsResults({ statistics }) {
   );
 }
 
+function RegressionResults({ result }) {
+  const metrics = [
+    ['RMSE', result.rmse],
+    ['MAE', result.mae],
+    ['R-squared', result.r2],
+  ];
+  return (
+    <>
+      <dl className="operation-metrics">
+        {metrics.map(([label, value]) => (
+          <div key={label}><dt>{label}</dt><dd>{decimal.format(value)}</dd></div>
+        ))}
+      </dl>
+      <p>
+        Target: <strong>{result.target}</strong>. Features: {result.features.join(', ') || 'None'}.
+        {' '}Trained on {count.format(result.trainingCount)} rows and tested on {count.format(result.testCount)} rows.
+        {' '}Intercept: {decimal.format(result.intercept)}.
+      </p>
+      <div className="table-scroll" role="region" aria-label="Regression coefficients" tabIndex={0}>
+        <table>
+          <thead><tr><th scope="col">Feature</th><th scope="col">Coefficient</th></tr></thead>
+          <tbody>
+            {result.features.map((name, index) => (
+              <tr key={name}><th scope="row">{name}</th><td>{decimal.format(result.coefficients[index])}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {result.predictions.length > 0 && (
+        <div className="table-scroll" role="region" aria-label="Regression predictions" tabIndex={0}>
+          <table>
+            <thead><tr><th scope="col">Actual</th><th scope="col">Predicted</th></tr></thead>
+            <tbody>
+              {result.predictions.map((prediction, index) => (
+                <tr key={index}>
+                  <td>{decimal.format(prediction.actual)}</td>
+                  <td>{decimal.format(prediction.predicted)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
 function PreviewResultRows({ result }) {
   const [start, set_start] = useState(0);
   const columns = result.fields.slice(0, COLUMN_PREVIEW_LIMIT);
@@ -100,10 +147,14 @@ function PreviewResultRows({ result }) {
 
 export default function OperationResults({ result }) {
   const stats = result.kind === 'stats';
+  const regression = result.kind === 'regression';
   let title = 'Result preview';
   let overview;
   if (stats) {
     title = 'Statistics for ' + (result.column || '(unnamed)');
+    overview = count.format(result.rowCount) + ' rows analyzed';
+  } else if (regression) {
+    title = 'Linear regression: ' + result.target;
     overview = count.format(result.rowCount) + ' rows analyzed';
   } else {
     overview = count.format(result.resultCount) + ' of ' + count.format(result.rowCount) + ' rows · ' + count.format(result.fields.length) + ' columns';
@@ -120,7 +171,11 @@ export default function OperationResults({ result }) {
           <p>{overview} · <ExecutionDetails result={result} /></p>
         </div>
       </div>
-      {stats ? <StatsResults statistics={result.statistics} /> : <PreviewResultRows result={result} />}
+      {stats
+        ? <StatsResults statistics={result.statistics} />
+        : regression
+          ? <RegressionResults result={result} />
+          : <PreviewResultRows result={result} />}
     </div>
   );
 }

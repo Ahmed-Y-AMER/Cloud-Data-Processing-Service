@@ -9,6 +9,9 @@ from pathlib import Path
 
 import pyarrow as pa
 from pyspark.sql import SparkSession, functions as F
+from pyspark.ml.feature import VectorAssembler
+from pyspark.ml.regression import LinearRegression
+from pyspark.ml.evaluation import RegressionEvaluator
 
 
 BATCH_ROWS = 8192
@@ -59,6 +62,11 @@ def frame_for(spark, records, options):
         schema = {"idx": pa.int64(), "label": pa.string(), "amount": pa.float64()}
     elif kind == "stats":
         schema = {"amount": pa.float64()}
+    elif kind == "regression":
+        feature_count = len(options["features"])
+        schema = {"idx": pa.int64(), "target": pa.float64()}
+        for i in range(feature_count):
+            schema[f"feature_{i}"] = pa.float64()
     else:
         target = options.get("value")
         data_type = pa.float64()
@@ -172,10 +180,77 @@ def statistics(frame, row_count):
     return stats
 
 
+def regression(spark, records, options):
+    frame, partitions = frame_for(spark, records, options)
+    feature_names = [f"feature_{i}" for i in range(len(options["features"]))]
+    frame = frame.dropna(subset=["target"] + feature_names)
+
+    training_count = frame.count()
+    if training_count < 4:
+        raise ValueError("Linear regression needs at least four rows with complete numeric values")
+
+    assembler = VectorAssembler(
+        inputCols=feature_names,
+        outputCol="features",
+        handleInvalid="skip",
+    )
+    assembled = assembler.transform(frame)
+    training, test = assembled.randomSplit([0.8, 0.2], seed=42)
+    training.persist()
+    test.persist()
+    try:
+        training_count = training.count()
+        test_count = test.count()
+        if training_count == 0 or test_count == 0:
+            raise ValueError("Linear regression needs both training and test rows")
+
+        model = LinearRegression(
+            featuresCol="features",
+            labelCol="target",
+            predictionCol="prediction",
+            maxIter=50,
+            regParam=0.0,
+        ).fit(training)
+        predictions = model.transform(test)
+
+        rmse = RegressionEvaluator(
+            labelCol="target", predictionCol="prediction", metricName="rmse"
+        ).evaluate(predictions)
+        mae = RegressionEvaluator(
+            labelCol="target", predictionCol="prediction", metricName="mae"
+        ).evaluate(predictions)
+        r2 = RegressionEvaluator(
+            labelCol="target", predictionCol="prediction", metricName="r2"
+        ).evaluate(predictions)
+
+        preview = predictions.select("target", "prediction").limit(20).collect()
+        return dict(
+            partitions=partitions,
+            target=options["target"],
+            features=options["features"],
+            trainingCount=training_count,
+            testCount=test_count,
+            rmse=rmse,
+            mae=mae,
+            r2=r2,
+            intercept=model.intercept,
+            coefficients=[float(value) for value in model.coefficients],
+            predictions=[
+                {"actual": float(row.target), "predicted": float(row.prediction)}
+                for row in preview
+            ],
+        )
+    finally:
+        training.unpersist()
+        test.unpersist()
+
+
 def execute(spark, records, options):
     kind = options["kind"]
     if kind == "profile":
         return profile(spark, records, options)
+    if kind == "regression":
+        return regression(spark, records, options)
     frame, partitions = frame_for(spark, records, options)
     if kind == "group":
         groups = (frame.groupBy("label")

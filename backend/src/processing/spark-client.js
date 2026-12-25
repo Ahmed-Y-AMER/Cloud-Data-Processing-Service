@@ -41,7 +41,7 @@ export async function runSpark(input) {
   if (response.status === 413) throw new UploadError(413, 'This operation exceeds the Azure Spark request limit.');
   if (response.status === 503) throw new UploadError(503, 'Spark on Azure is starting or busy. Try again shortly.');
   if (!response.ok || !reply?.result || !['azure-container-app', 'azure-vm-cluster'].includes(reply.location)) {
-    throw new UploadError(502, 'Spark on Azure could not complete this operation.');
+    throw new UploadError(502, reply?.reason || 'Spark on Azure could not complete this operation.');
   }
   return reply.result;
 }

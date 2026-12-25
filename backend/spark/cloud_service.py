@@ -72,9 +72,13 @@ def run_job():
         response = json.dumps({"result": result, "location": location}, allow_nan=False)
         return Response(response, mimetype="application/json")
     except Exception as error:
-        # Keep uploaded data and tokens out of cloud logs.
-        app.logger.error("Spark job failed (%s)", type(error).__name__)
-        return {"error": "Spark job failed"}, 500
+        # Log the exception type and a safe validation message, but never the
+        # submitted records or Spark authorization token.
+        app.logger.error("Spark job failed (%s): %s",
+                         type(error).__name__,
+                         str(error) if isinstance(error, ValueError) else "Unexpected execution error")
+        reason = str(error) if isinstance(error, ValueError) else "Unexpected Spark execution error"
+        return {"error": "Spark job failed", "reason": reason}, 500
     finally:
         job_lock.release()
 

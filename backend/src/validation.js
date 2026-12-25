@@ -81,6 +81,7 @@ export const operation_names = {
   sort: 'Sort rows',
   clean: 'Clean rows',
   stats: 'Statistics and distribution',
+  regression: 'Linear regression',
 };
 
 function is_valid_filter(operator, value) {
@@ -109,6 +110,15 @@ export function validate_operation_options(operation) {
   }
   if (kind === 'stats' && typeof column === 'string') {
     return { kind, column };
+  }
+  if (kind === 'regression'
+    && typeof operation.target === 'string'
+    && Array.isArray(operation.features)
+    && operation.features.length > 0
+    && operation.features.every(name => typeof name === 'string')
+    && operation.features.includes(operation.target) === false
+    && new Set(operation.features).size === operation.features.length) {
+    return { kind: 'regression', target: operation.target, features: operation.features };
   }
   throw new UploadError(400, 'Choose a supported operation and fill in its options.');
 }
