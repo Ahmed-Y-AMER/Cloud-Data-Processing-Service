@@ -9,9 +9,10 @@ from pathlib import Path
 
 import pyarrow as pa
 from pyspark.sql import SparkSession, functions as F
-from pyspark.ml.feature import VectorAssembler
+from pyspark.ml.clustering import KMeans
+from pyspark.ml.evaluation import ClusteringEvaluator, RegressionEvaluator
+from pyspark.ml.feature import StandardScaler, VectorAssembler
 from pyspark.ml.regression import LinearRegression
-from pyspark.ml.evaluation import RegressionEvaluator
 
 
 BATCH_ROWS = 8192
@@ -66,6 +67,10 @@ def frame_for(spark, records, options):
         feature_count = len(options["features"])
         schema = {"idx": pa.int64(), "target": pa.float64()}
         for i in range(feature_count):
+            schema[f"feature_{i}"] = pa.float64()
+    elif kind == "clustering":
+        schema = {"idx": pa.int64()}
+        for i in range(len(options["features"])):
             schema[f"feature_{i}"] = pa.float64()
     else:
         target = options.get("value")
@@ -187,9 +192,16 @@ def finite_regression_value(value, name):
     return value
 
 
-def finite_r_squared(value):
+def finite_metric_or_none(value):
     value = float(value)
     return value if math.isfinite(value) else None
+
+
+def finite_model_value(value, name):
+    value = float(value)
+    if not math.isfinite(value):
+        raise ValueError(f"K-means produced a non-finite {name}; check for extreme values.")
+    return value
 
 
 def regression(spark, records, options):
@@ -234,7 +246,7 @@ def regression(spark, records, options):
         r2 = RegressionEvaluator(
             labelCol="target", predictionCol="prediction", metricName="r2"
         ).evaluate(predictions)
-        r2 = finite_r_squared(r2)
+        r2 = finite_metric_or_none(r2)
 
         preview = predictions.select("target", "prediction").limit(20).collect()
         return dict(
@@ -262,12 +274,105 @@ def regression(spark, records, options):
         test.unpersist()
 
 
+def clustering(spark, records, options):
+    frame, partitions = frame_for(spark, records, options)
+    feature_names = [f"feature_{i}" for i in range(len(options["features"]))]
+    frame = frame.dropna(subset=feature_names)
+
+    k = options["k"]
+    valid_count = frame.count()
+    if valid_count < k:
+        raise ValueError(f"K-means needs at least {k} complete numeric rows.")
+    distinct_count = frame.select(*feature_names).distinct().count()
+    if distinct_count < k:
+        raise ValueError(f"K-means needs at least {k} distinct feature rows.")
+
+    assembler = VectorAssembler(
+        inputCols=feature_names,
+        outputCol="features",
+        handleInvalid="skip",
+    )
+    assembled = assembler.transform(frame)
+    scaler = StandardScaler(
+        inputCol="features",
+        outputCol="scaledFeatures",
+        withMean=True,
+        withStd=True,
+    ).fit(assembled)
+    scaled = scaler.transform(assembled).persist()
+    try:
+        model = KMeans(
+            k=k,
+            seed=42,
+            maxIter=50,
+            featuresCol="scaledFeatures",
+            predictionCol="prediction",
+        ).fit(scaled)
+        predictions = model.transform(scaled).persist()
+        try:
+            aggregates = [F.count("*").alias("count")]
+            aggregates.extend(
+                F.avg(F.col(name)).alias(f"center_{index}")
+                for index, name in enumerate(feature_names)
+            )
+            summaries = (predictions.groupBy("prediction")
+                         .agg(*aggregates)
+                         .orderBy("prediction")
+                         .collect())
+            if len(summaries) != k:
+                raise ValueError(
+                    "K-means produced fewer non-empty clusters than requested; try a different k or feature set."
+                )
+
+            silhouette = ClusteringEvaluator(
+                featuresCol="scaledFeatures",
+                predictionCol="prediction",
+                metricName="silhouette",
+                distanceMeasure="squaredEuclidean",
+            ).evaluate(predictions)
+            silhouette = finite_metric_or_none(silhouette)
+
+            clusters = [
+                {
+                    "cluster": int(row["prediction"]),
+                    "count": int(row["count"]),
+                    "centroid": [
+                        finite_model_value(row[f"center_{index}"], "centroid")
+                        for index in range(len(feature_names))
+                    ],
+                }
+                for row in summaries
+            ]
+            assignments = [
+                {"rowNumber": int(row["idx"]) + 1, "cluster": int(row["prediction"])}
+                for row in (predictions.select("idx", "prediction")
+                            .orderBy("idx")
+                            .limit(20)
+                            .collect())
+            ]
+            return dict(
+                partitions=partitions,
+                k=k,
+                features=options["features"],
+                validCount=valid_count,
+                silhouette=silhouette,
+                clusters=clusters,
+                assignments=assignments,
+            )
+        finally:
+            predictions.unpersist()
+    finally:
+        scaled.unpersist()
+
+
 def execute(spark, records, options):
     kind = options["kind"]
     if kind == "profile":
         return profile(spark, records, options)
     if kind == "regression":
         return regression(spark, records, options)
+    if kind == "clustering":
+        return clustering(spark, records, options)
     frame, partitions = frame_for(spark, records, options)
     if kind == "group":
         groups = (frame.groupBy("label")

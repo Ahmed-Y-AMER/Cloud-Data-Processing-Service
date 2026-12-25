@@ -114,6 +114,63 @@ function RegressionResults({ result }) {
   );
 }
 
+function ClusteringResults({ result }) {
+  const metrics = [
+    ['Clusters', result.k],
+    ['Silhouette score', result.silhouette],
+  ];
+  return (
+    <>
+      <dl className="operation-metrics">
+        {metrics.map(([label, value]) => (
+          <div key={label}><dt>{label}</dt><dd>{value_label(value)}</dd></div>
+        ))}
+      </dl>
+      {result.silhouette === null && <p>Silhouette score is unavailable for this result.</p>}
+      <p>
+        Clustered {count.format(result.validCount)} of {count.format(result.rowCount)} rows using {result.k} clusters.
+        {' '}Features: {result.features.join(', ')}.
+      </p>
+      {result.validCount < result.rowCount && (
+        <p>{count.format(result.rowCount - result.validCount)} rows with missing feature values were excluded.</p>
+      )}
+      <div className="table-scroll" role="region" aria-label="Cluster summaries" tabIndex={0}>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Cluster</th>
+              <th scope="col">Rows</th>
+              {result.features.map(feature => <th scope="col" key={feature}>{feature} centroid</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {result.clusters.map(cluster => (
+              <tr key={cluster.cluster}>
+                <th scope="row">{cluster.cluster}</th>
+                <td>{count.format(cluster.count)}</td>
+                {cluster.centroid.map((value, index) => <td key={result.features[index]}>{value_label(value)}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {result.assignments.length > 0 && (
+        <div className="table-scroll" role="region" aria-label="Sample cluster assignments" tabIndex={0}>
+          <table>
+            <caption>First {result.assignments.length} row assignments</caption>
+            <thead><tr><th scope="col">Dataset row</th><th scope="col">Cluster</th></tr></thead>
+            <tbody>
+              {result.assignments.map(({ rowNumber, cluster }) => (
+                <tr key={rowNumber}><td>{count.format(rowNumber)}</td><td>{cluster}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
 function PreviewResultRows({ result }) {
   const [start, set_start] = useState(0);
   const columns = result.fields.slice(0, COLUMN_PREVIEW_LIMIT);
@@ -149,6 +206,7 @@ function PreviewResultRows({ result }) {
 export default function OperationResults({ result }) {
   const stats = result.kind === 'stats';
   const regression = result.kind === 'regression';
+  const clustering = result.kind === 'clustering';
   let title = 'Result preview';
   let overview;
   if (stats) {
@@ -157,6 +215,9 @@ export default function OperationResults({ result }) {
   } else if (regression) {
     title = 'Linear regression: ' + result.target;
     overview = count.format(result.rowCount) + ' rows analyzed';
+  } else if (clustering) {
+    title = 'K-means clustering';
+    overview = count.format(result.validCount) + ' of ' + count.format(result.rowCount) + ' rows clustered';
   } else {
     overview = count.format(result.resultCount) + ' of ' + count.format(result.rowCount) + ' rows · ' + count.format(result.fields.length) + ' columns';
     if (result.fields.length > COLUMN_PREVIEW_LIMIT) {
@@ -176,6 +237,8 @@ export default function OperationResults({ result }) {
         ? <StatsResults statistics={result.statistics} />
         : regression
           ? <RegressionResults result={result} />
+          : clustering
+            ? <ClusteringResults result={result} />
           : <PreviewResultRows result={result} />}
     </div>
   );

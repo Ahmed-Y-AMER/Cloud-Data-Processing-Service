@@ -10,11 +10,13 @@ const operations = [
   ['sort', 'Sort rows'],
   ['stats', 'Statistics and distribution'],
   ['regression', 'Linear regression'],
+  ['clustering', 'K-means clustering'],
 ];
 const titles = new Map([['clean', 'Prepare data'], ...operations]);
 const button_labels = {
   filter: 'Apply filter', sort: 'Sort rows', clean: 'Clean rows',
   stats: 'Calculate statistics', regression: 'Train linear regression',
+  clustering: 'Run K-means clustering',
 };
 const scalar_types = new Set(['number', 'text', 'boolean']);
 const operators = {
@@ -87,6 +89,12 @@ function operation_from_form(kind, form, columns, operator, type) {
         features: form.getAll('feature'),
       };
     }
+    case 'clustering':
+      return {
+        kind,
+        k: Number(form.get('k')),
+        features: form.getAll('feature'),
+      };
   }
 }
 
@@ -118,6 +126,8 @@ function TableOperation({ kind, dataset, onPrepared }) {
       ? numeric_columns.length > 0
       : kind === 'regression'
         ? numeric_columns.length >= 2
+        : kind === 'clustering'
+          ? numeric_columns.length >= 1
         : scalar_columns.length > 0;
 
   // Switching operations unmounts this form. Ignore responses from the old selection.
@@ -135,6 +145,10 @@ function TableOperation({ kind, dataset, onPrepared }) {
     }
     if (kind === 'regression' && (!operation.target || operation.features.length === 0)) {
       set_error('Choose a numeric target and at least one numeric feature.');
+      return;
+    }
+    if (kind === 'clustering' && operation.features.length === 0) {
+      set_error('Choose at least one numeric feature to cluster.');
       return;
     }
 
@@ -208,6 +222,24 @@ function TableOperation({ kind, dataset, onPrepared }) {
                 <fieldset className="operation-checks">
                   <legend className="input-label">Feature columns</legend>
                   {numeric_columns.filter(column => column.name !== target_column).map(({ name, index }) => (
+                    <label key={index}>
+                      <input type="checkbox" name="feature" value={name} /> {name || '(unnamed)'}
+                    </label>
+                  ))}
+                </fieldset>
+              </>
+            )}
+            {kind === 'clustering' && (
+              <>
+                <div>
+                  <label className="input-label" htmlFor="op-k">Number of clusters</label>
+                  <input className="operation-input" id="op-k" name="k" type="number"
+                    min="2" max="10" step="1" defaultValue="3" required />
+                </div>
+                <p>Numeric features are standardized before clustering so larger units do not dominate.</p>
+                <fieldset className="operation-checks">
+                  <legend className="input-label">Feature columns</legend>
+                  {numeric_columns.map(({ name, index }) => (
                     <label key={index}>
                       <input type="checkbox" name="feature" value={name} /> {name || '(unnamed)'}
                     </label>

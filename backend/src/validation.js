@@ -82,6 +82,7 @@ export const operation_names = {
   clean: 'Clean rows',
   stats: 'Statistics and distribution',
   regression: 'Linear regression',
+  clustering: 'K-means clustering',
 };
 
 function is_valid_filter(operator, value) {
@@ -119,6 +120,16 @@ export function validate_operation_options(operation) {
     && operation.features.includes(operation.target) === false
     && new Set(operation.features).size === operation.features.length) {
     return { kind: 'regression', target: operation.target, features: operation.features };
+  }
+  if (kind === 'clustering'
+    && Array.isArray(operation.features)
+    && operation.features.length > 0
+    && operation.features.every(name => typeof name === 'string')
+    && new Set(operation.features).size === operation.features.length
+    && Number.isInteger(operation.k)
+    && operation.k >= 2
+    && operation.k <= 10) {
+    return { kind: 'clustering', features: operation.features, k: operation.k };
   }
   throw new UploadError(400, 'Choose a supported operation and fill in its options.');
 }

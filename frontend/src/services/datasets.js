@@ -82,6 +82,11 @@ export async function requestOperation(file, operation, signal) {
     ? Array.isArray(result?.statistics?.bins)
     : operation.kind === 'regression'
       ? Array.isArray(result?.features) && Array.isArray(result?.predictions)
+      : operation.kind === 'clustering'
+        ? result?.k === operation.k
+          && Array.isArray(result?.clusters)
+          && result.clusters.length === operation.k
+          && Array.isArray(result?.assignments)
       : Array.isArray(result?.rows) && Array.isArray(result?.fields);
   if (result?.kind !== operation.kind || !has_expected_output
     || (operation.kind === 'clean' && !Array.isArray(result.profile?.columns))) {

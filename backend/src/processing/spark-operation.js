@@ -153,6 +153,7 @@ export async function runSparkOperation(format, value, operation) {
   const columns = kind === 'group' ? [operation.groupBy, operation.sumColumn]
     : kind === 'clean' ? []
     : kind === 'regression' ? [operation.target, ...operation.features]
+    : kind === 'clustering' ? operation.features
     : [operation.column];
   const indexes = columns.map(name => header?.indexOf(name));
   const rows = [];
@@ -180,6 +181,10 @@ export async function runSparkOperation(format, value, operation) {
       case 'regression': {
         const values = [numericValue(cell(0)), ...operation.features.map((_, i) => numericValue(cell(i + 1)))];
         records.push([id, ...values]);
+        break;
+      }
+      case 'clustering': {
+        records.push([id, ...operation.features.map((_, i) => numericValue(cell(i)))]);
         break;
       }
       case 'filter':
@@ -210,6 +215,9 @@ export async function runSparkOperation(format, value, operation) {
   const source_info = { rowCount: records.length, partitions: result.partitions, cluster: result.cluster };
   if (kind === 'regression') {
     return { ...source_info, kind, resultCount: result.testCount, ...result };
+  }
+  if (kind === 'clustering') {
+    return { ...source_info, kind, resultCount: result.validCount, ...result };
   }
   if (kind === 'group') {
     const groups = result.groups.map(([key, rows, values, total]) => ({ key: JSON.parse(key), rows, values, total }));
