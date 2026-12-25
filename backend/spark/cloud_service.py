@@ -1,4 +1,3 @@
-"""Authenticated HTTP entry point for the local or standalone Spark service."""
 import atexit
 import hmac
 import json
@@ -22,8 +21,9 @@ master = os.environ.get("DATA_SPARK_MASTER_URL")
 
 
 def cluster_workers():
-    # The master UI is reachable only on the private network.
-    status_url = os.environ.get("DATA_SPARK_MASTER_STATUS_URL", "http://127.0.0.1:8081/json/")
+    status_url = os.environ.get("DATA_SPARK_MASTER_STATUS_URL")
+    if not status_url:
+        raise RuntimeError("DATA_SPARK_MASTER_STATUS_URL is required when using a Spark cluster.")
     with urlopen(status_url, timeout=5) as response:
         status = json.load(response)
     return [worker for worker in status["workers"] if worker["state"] == "ALIVE"]
@@ -82,5 +82,5 @@ def run_job():
 if __name__ == "__main__":
     if not token:
         raise RuntimeError("DATA_SPARK_TOKEN is required")
-    serve(app, host="0.0.0.0", port=int(os.environ.get("PORT", "10000")),
+    serve(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8080")),
       threads=3, max_request_body_size=app.config["MAX_CONTENT_LENGTH"])

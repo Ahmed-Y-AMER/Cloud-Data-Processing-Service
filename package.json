@@ -9,7 +9,8 @@
   "scripts": {
     "dev": "next dev frontend --hostname 127.0.0.1",
     "build": "next build frontend",
-    "start": "next start frontend --hostname 127.0.0.1",
+    "start": "next start frontend --hostname 0.0.0.0",
+    "start:local": "next start frontend --hostname 127.0.0.1",
     "benchmark": "node --import ./backend/spark/test-mode.js backend/benchmark.js",
     "benchmark:cluster": "node --env-file=frontend/.env.local backend/benchmark.js --cluster"
   },
