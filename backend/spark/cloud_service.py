@@ -82,4 +82,5 @@ def run_job():
 if __name__ == "__main__":
     if not token:
         raise RuntimeError("DATA_SPARK_TOKEN is required")
-    serve(app, host="0.0.0.0", port=8080, threads=3, max_request_body_size=app.config["MAX_CONTENT_LENGTH"])
+    serve(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8080")),
+      threads=3, max_request_body_size=app.config["MAX_CONTENT_LENGTH"])
