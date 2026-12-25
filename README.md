@@ -36,7 +36,7 @@ If you change `frontend/.env.local`, stop and restart the app for the changes to
 1. Choose a UTF-8 CSV or JSON file and select **Import dataset**. CSV files must have a header and the same number of fields in each row. A JSON object is treated as one row; a JSON array is treated as multiple rows.
 2. Review the profile for row and column counts, missing values, inferred column types, and numeric summaries. Use **Download JSON** to save the profile.
 3. To clean data, open **Prepare data** under **Data preparation**, choose whether to remove rows with missing values and/or duplicate rows, then select **Clean rows**. Cleaning starts from the original upload. Select **Return to original** to switch back.
-4. Under **Dataset operations**, choose **Group and sum**, **Filter rows**, **Sort rows**, or **Statistics and distribution**. Results show the operation output, input partitions, and elapsed time.
+4. Under **Dataset operations**, choose **Group and sum**, **Filter rows**, **Sort rows**, **Statistics and distribution**, or **Linear regression**. For linear regression, select a numeric target and one or more numeric feature columns. The result includes RMSE, MAE, R-squared, coefficients, and a sample of actual versus predicted values. Results show the operation output, input partitions, and elapsed time.
 
 The imported rows and tabular results are paginated. To try the app, import the bundled [sample orders CSV](sample-datasets/small/orders.csv).
 
